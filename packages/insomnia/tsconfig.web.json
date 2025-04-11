@@ -1,0 +1,47 @@
+{
+  "compilerOptions": {
+    /* Basic */
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "target": "ES2023",
+    "allowJs": true,
+    "resolveJsonModule": true,
+    "moduleResolution": "node",
+    "isolatedModules": true,
+    /* Transpiling Options */
+    "module": "ESNext",
+    "sourceMap": true,
+    /* Runs in the DOM */
+    "lib": [
+      "ES2023",
+      "DOM.Iterable",
+      "DOM"
+    ],
+    "jsx": "react",
+    /* Strictness */
+    "strict": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "useUnknownInCatchVariables": false,
+    "verbatimModuleSyntax": true
+  },
+  "include": [
+    "**/*.d.ts",
+    "src/ui/**/*",
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.min.js",
+    "src/coverage",
+    "src/main.min.js",
+    "src/preload.js",
+    "svgr.config.js",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/__mocks__",
+    "**/__snapshots__",
+    "**/__tests__",
+  ],
+}
