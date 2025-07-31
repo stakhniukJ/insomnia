@@ -22,7 +22,7 @@ export async function sendRequest(
     try {
       const nodejsCurlRequest =
         process.type === 'renderer'
-          ? window.bridge.curlRequest
+          ? window.main.curlRequest
           : (await import('insomnia/src/main/network/libcurl-promise')).curlRequest;
       nodejsCurlRequest(requestOptions)
         .then((result: any) => {
@@ -269,7 +269,7 @@ async function curlOutputToResponse(
       originalRequest,
     });
   }
-  const nodejsReadCurlResponse = process.type === 'renderer' ? window.bridge.readCurlResponse : readCurlResponse;
+  const nodejsReadCurlResponse = process.type === 'renderer' ? window.main.readCurlResponse : readCurlResponse;
   const bodyResult = await nodejsReadCurlResponse({
     bodyPath: result.responseBodyPath,
     bodyCompression: result.patch.bodyCompression,
