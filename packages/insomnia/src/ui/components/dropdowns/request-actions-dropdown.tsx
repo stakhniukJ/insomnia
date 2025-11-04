@@ -41,7 +41,7 @@ interface Props {
   request: Request | GrpcRequest | WebSocketRequest | SocketIORequest;
   requestGroup?: RequestGroup;
   isOpen: boolean;
-  triggerRef: React.RefObject<HTMLDivElement>;
+  triggerRef: React.RefObject<HTMLDivElement | null>;
   onOpenChange: (isOpen: boolean) => void;
   onRename: () => void;
 }
@@ -302,7 +302,7 @@ export const RequestActionsDropdown = ({
           <Menu
             aria-label="Request Actions Menu"
             selectionMode="single"
-            onAction={key =>
+            onAction={(key: Selection) =>
               requestActionList
                 .find(i => i.items.find(a => a.id === key))
                 ?.items.find(a => a.id === key)
