@@ -17,10 +17,11 @@ import type { UtilityProcess } from 'electron/main';
 import iconv from 'iconv-lite';
 
 import { AI_PLUGIN_NAME } from '~/common/constants';
-import { convert } from '~/main/importers/convert';
+import { convert } from '~/main/importers/importers/curl';
 import { getCurrentConfig, type LLMConfigServiceAPI } from '~/main/llm-config-service';
 import { multipartBufferToArray, type Part } from '~/main/multipart-buffer-to-array';
 import { insecureReadFile, insecureReadFileWithEncoding, secureReadFile } from '~/main/secure-read-file';
+import type { Request } from '~/models/request';
 import type { GenerateCommitsFromDiffFunction, MockRouteData, ModelConfig } from '~/plugins/types';
 
 import type { HiddenBrowserWindowBridgeAPI } from '../../entry.hidden-window';
@@ -228,6 +229,45 @@ export function registerMainHandlers() {
     }
   });
 
+  const apiProcess = utilityProcess.fork(path.join(__dirname, 'main/api-process.mjs'));
+
+  apiProcess.on('exit', code => {
+    console.log('[api-process] exited with code:', code);
+  });
+  apiProcess.on('message', async msg => {
+    console.log('[api-process] received message:', msg);
+    if (!msg.curlRequests || !Array.isArray(msg.curlRequests)) {
+      console.warn('[api-process] invalid message format, missing curlRequests array');
+      return;
+    }
+    for (const request of msg.curlRequests) {
+      const resources = await convert(request);
+      console.log('[api-process] converted to resources:', resources);
+      if (resources && !('convertErrorMessage' in resources) && resources.length > 0) {
+        const req = resources[0] as unknown as Partial<Request>;
+        let url = '';
+        for (const window of BrowserWindow.getAllWindows()) {
+          url = window.webContents.getURL();
+        }
+
+        const workspaceId = url.match(/wrk_[a-zA-Z0-9]+/)?.[0];
+        console.log('[api-process] got workspace:', workspaceId);
+        await models.request.create({
+          ...req,
+          _id: undefined,
+          name: req.url,
+          parentId: workspaceId || 'wrk_scratchpad',
+        });
+      }
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send('reload-from-mcp');
+      }
+    }
+  });
+
+  apiProcess.on('error', err => {
+    console.error('[api-process] error:', err);
+  });
   ipcMainHandle('lintSpec', async (_, options: { documentContent: string; rulesetPath: string }) => {
     const { documentContent, rulesetPath } = options;
     return new Promise((resolve, reject) => {
