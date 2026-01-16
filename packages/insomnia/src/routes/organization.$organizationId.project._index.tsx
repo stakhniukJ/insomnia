@@ -218,7 +218,7 @@ async function getAllLocalFiles({ projectId }: { projectId: string }) {
       gitRepository?.cachedGitLastCommitTime,
     ];
 
-    const lastModifiedTimestamp = lastModifiedFrom.filter(isNotNullOrUndefined).sort(descendingNumberSort)[0];
+    const lastModifiedTimestamp = lastModifiedFrom.filter(isNotNullOrUndefined).toSorted(descendingNumberSort)[0];
 
     const hasUnsavedChanges = Boolean(
       isDesign(workspace) &&
@@ -553,7 +553,7 @@ const Component = () => {
           )
         : true,
     )
-    .sort((a, b) => sortMethodMap[workspaceListSortOrder as DashboardSortOrder](a, b));
+    .toSorted((a, b) => sortMethodMap[workspaceListSortOrder as DashboardSortOrder](a, b));
 
   const filesWithPresence = filteredFiles
     .map(file => {
