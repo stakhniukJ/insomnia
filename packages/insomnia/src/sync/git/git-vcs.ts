@@ -10,10 +10,10 @@ import type { GitAuthor, GitRemoteConfig } from '~/models/git-repository';
 import { GitVCSOperationErrors } from '~/sync/git/git-vcs-operation-errors';
 import type { WriteFileMap } from '~/sync/git/project-routable-fs-client';
 
-import { hasSignificantChanges } from '../../common/significant-diff-detection';
 import { type MergeConflict, RESOLUTION_SOURCE } from '../types';
 import { httpClient } from './http-client';
 import { convertToPosixSep } from './path-sep';
+import { hasSignificantChanges } from './significant-diff-detection';
 import { getAuthorFromGitRepository, gitCallbacks } from './utils';
 export type GitHash = string;
 
