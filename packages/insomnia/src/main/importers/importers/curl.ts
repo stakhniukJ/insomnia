@@ -1,5 +1,6 @@
 import { URL } from 'node:url';
 
+import { toJsonObject } from 'curlconverter';
 import { type ControlOperator, parse, type ParseEntry } from 'shell-quote';
 
 import type { RequestAuthentication } from '~/models/request';
@@ -392,7 +393,7 @@ const getPairValue = <T extends string | boolean>(parisByName: PairsByName, defa
   return defaultValue;
 };
 
-export const convert: Converter = rawData => {
+export const convertWithShellQuote: Converter = rawData => {
   requestCount = 1;
 
   if (!rawData.match(/^\s*curl /)) {
@@ -458,3 +459,194 @@ export const convert: Converter = rawData => {
 
   return requests;
 };
+
+/**
+ * Splits a shell string into separate commands by unquoted ; or newlines,
+ * respecting single quotes, double quotes, and backslash escapes.
+ */
+const splitCommands = (input: string): string[] => {
+  const commands: string[] = [];
+  let current = '';
+  let inSingle = false;
+  let inDouble = false;
+  let escaped = false;
+
+  for (const ch of input) {
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+
+    if (ch === '\\' && !inSingle) {
+      escaped = true;
+      current += ch;
+      continue;
+    }
+
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+      current += ch;
+      continue;
+    }
+
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      current += ch;
+      continue;
+    }
+
+    if (!inSingle && !inDouble && (ch === ';' || ch === '\n')) {
+      const trimmed = current.trim();
+      if (trimmed) {
+        commands.push(trimmed);
+      }
+      current = '';
+      continue;
+    }
+
+    current += ch;
+  }
+
+  const trimmed = current.trim();
+  if (trimmed) {
+    commands.push(trimmed);
+  }
+
+  return commands;
+};
+
+/**
+ * Alternative convert function built on curlconverter.
+ * Maps curlconverter's JSON output to the ImportRequest[] format used by Insomnia.
+ */
+export const convertWithCurlConverter: Converter = (rawData: string) => {
+  if (!rawData.match(/^\s*curl /)) {
+    return null;
+  }
+  const asArray = splitCommands(rawData).filter(cmd => cmd.match(/^\s*curl /));
+  const parsed: ReturnType<typeof toJsonObject>[] = [];
+  for (const cmd of asArray) {
+    try {
+      parsed.push(toJsonObject(cmd));
+    } catch (error) {
+      console.log(error);
+      return {
+        convertErrorMessage: `Failed to parse cURL command: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+  }
+  return parsed.map((cmd: any, index: number) => {
+    const rawUrl = (cmd.url || '').replace(/\/$/, '');
+
+    // Extract query parameters from URL and queries field
+    let url = rawUrl;
+    const parameters: Parameter[] = [];
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.search) {
+        for (const [name, value] of parsed.searchParams.entries()) {
+          parameters.push({ name, value, disabled: false });
+        }
+        url = rawUrl.replace(parsed.search, '');
+      }
+    } catch {}
+    if (cmd.queries) {
+      for (const [name, value] of Object.entries(cmd.queries)) {
+        parameters.push({ name, value: String(value), disabled: false });
+      }
+    }
+
+    // Headers: convert from {name: value} object to [{name, value}] array
+    const rawHeaders = Object.entries(cmd.headers || {}).map(([name, value]) => ({
+      name,
+      value: value as string,
+    }));
+
+    // Extract bearer auth from headers
+    const bearerHeader = rawHeaders.find(
+      h => h.name.toLowerCase() === 'authorization' && h.value.trim().toLowerCase().startsWith('bearer'),
+    );
+
+    // Filter out bearer auth from headers list
+    const headers = bearerHeader ? rawHeaders.filter(h => h !== bearerHeader) : rawHeaders;
+
+    // Authentication
+    let authentication: Record<string, string> = {};
+    if (cmd.auth && cmd.auth_type === 'basic') {
+      authentication = {
+        type: 'basic',
+        username: cmd.auth.user || '',
+        password: cmd.auth.password || '',
+      };
+    } else if (bearerHeader) {
+      authentication = {
+        type: 'bearer',
+        token: bearerHeader.value.trim().slice(7), // Remove "Bearer "
+      };
+    }
+
+    // Body
+    const contentTypeHeader = rawHeaders.find(h => h.name.toLowerCase() === 'content-type');
+    const mimeType = contentTypeHeader ? contentTypeHeader.value.split(';')[0] : null;
+    const isUrlEncoded = mimeType === 'application/x-www-form-urlencoded';
+
+    let body: Record<string, any> = {};
+    if (cmd.files) {
+      // Multipart form data (from -F/--form flags)
+      const params: any[] = [];
+      for (const [name, fileName] of Object.entries(cmd.files)) {
+        params.push({ name, fileName, type: 'file' });
+      }
+      if (cmd.data && typeof cmd.data === 'object') {
+        for (const [name, value] of Object.entries(cmd.data)) {
+          params.push({ name, value: String(value), type: 'text' });
+        }
+      }
+      body = { mimeType: mimeType || 'multipart/form-data', params };
+    } else if (cmd.data !== undefined) {
+      if (isUrlEncoded) {
+        const dataStr =
+          typeof cmd.data === 'object'
+            ? Object.entries(cmd.data)
+                .map(([k, v]) => `${k}=${v}`)
+                .join('&')
+            : String(cmd.data);
+
+        const params = dataStr.split('&').map((pair: string) => {
+          // Handle @filename patterns (file references from -d '@file')
+          if (pair.startsWith('@')) {
+            return { name: '', fileName: pair.slice(1), type: 'file' };
+          }
+
+          const eqIndex = pair.indexOf('=');
+          if (eqIndex === -1) {
+            return { name: '', value: decodeURIComponent(pair) };
+          }
+          const name = decodeURIComponent(pair.slice(0, eqIndex));
+          const value = decodeURIComponent(pair.slice(eqIndex + 1));
+          return { name, value };
+        });
+        body = { params, mimeType };
+      } else {
+        // Non-urlencoded: treat as raw text body
+        const text = typeof cmd.data === 'object' ? JSON.stringify(cmd.data) : String(cmd.data);
+        body = { text, mimeType };
+      }
+    }
+
+    return {
+      _id: `__REQ_${index + 1}__`,
+      _type: 'request',
+      parentId: '__WORKSPACE_ID__',
+      name: url || `cURL Import ${index + 1}`,
+      parameters,
+      url,
+      method: (cmd.method || 'GET').toUpperCase(),
+      headers,
+      authentication,
+      body,
+    };
+  });
+};
+export const convert = convertWithCurlConverter;

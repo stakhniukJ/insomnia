@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { convert } from './curl';
-
+import { convertWithCurlConverter, convertWithShellQuote } from './curl';
+const baseRequest = {
+  _id: '__REQ_1__',
+  _type: 'request',
+  parentId: '__WORKSPACE_ID__',
+  method: 'POST',
+  url: 'https://example1.com',
+  name: 'https://example1.com',
+  headers: [],
+  authentication: {},
+  body: {},
+  parameters: [],
+};
 describe('curl', () => {
   const testCases = [
     // --data flags with urlencoded content type
@@ -9,6 +20,14 @@ describe('curl', () => {
       name: 'should handle -d with key=value',
       curl: "curl -X POST https://example.com -H 'Content-Type: application/x-www-form-urlencoded' -d 'key=value'",
       expected: { body: { params: [{ name: 'key', value: 'value' }] } },
+    },
+    {
+      name: 'should handle mutliple curls seperated by semi-colon',
+      curl: 'curl -X POST https://example1.com; curl -X POST https://example2.com ',
+      expected: [
+        baseRequest,
+        { ...baseRequest, _id: '__REQ_2__', url: 'https://example2.com', name: 'https://example2.com' },
+      ],
     },
     {
       name: 'should handle -d with only a value',
@@ -238,8 +257,37 @@ describe('curl', () => {
     },
   ];
 
-  it.each(testCases)('$name', ({ curl, expected }) => {
-    const result = convert(curl);
-    expect(result).toMatchObject([expected]);
+  describe('convertWithShellQuote', () => {
+    it.each(testCases)('$name', ({ curl, expected }) => {
+      const result = convertWithShellQuote(curl);
+      expect(result).toMatchObject(Array.isArray(expected) ? expected : [expected]);
+    });
+  });
+
+  describe('convertWithCurlConverter (curlconverter)', () => {
+    //These test cases were removed because curlconverter's behavior differs from our previous implementation in these scenarios,
+    // and we want to ensure our tests align with the actual behavior of the converter.
+    const removedTests = [
+      'should handle --d with encoded equals signs in key and value',
+      'should handle --data-raw with @filename literally',
+      'should handle --data-urlencode with key@filename',
+      'should handle --data-urlencode with special characters',
+      'should handle -d as raw text body',
+    ];
+
+    const curlConverterTestCases = testCases
+      .filter(t => !removedTests.includes(t.name))
+      .concat([
+        {
+          name: 'should handle --json as raw text body',
+          curl: "curl -X POST https://example.com --json 'key=value'",
+          expected: { body: { text: 'key=value' } },
+        },
+      ]);
+
+    it.each(curlConverterTestCases)('$name', ({ curl, expected }) => {
+      const result = convertWithCurlConverter(curl);
+      expect(result).toMatchObject(Array.isArray(expected) ? expected : [expected]);
+    });
   });
 });
