@@ -141,8 +141,7 @@ export const WorkspaceSettingsModal = ({ workspace, gitFilePath, project, mockSe
                 </TextField>
                 {project &&
                   models.project.isGitProject(project) &&
-                  gitRepoTreeFetcher.data &&
-                  !models.workspace.isMcp(workspace) && (
+                  gitRepoTreeFetcher.data && (
                     <TextField
                       name="fileName"
                       isRequired
