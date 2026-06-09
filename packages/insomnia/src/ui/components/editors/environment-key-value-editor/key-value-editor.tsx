@@ -78,7 +78,7 @@ export const EnvironmentKVEditor = ({
   const codeModalRef = useRef<CodePromptModalHandle>(null);
   const [kvPairError, setKvPairError] = useState<{ id: string; error: string }[]>([]);
   const [decryptedValues, setDecryptedValues] = useState<Record<string, string>>({});
-  const symmetricKey = vaultKey === '' ? {} : base64decode(vaultKey, true);
+  const symmetricKey = useMemo(() => (vaultKey === '' ? {} : base64decode(vaultKey, true)), [vaultKey]);
 
   useEffect(() => {
     const secretPairs = kvPairs.filter(p => p.type === EnvironmentKvPairDataType.SECRET);
@@ -259,6 +259,8 @@ export const EnvironmentKVEditor = ({
             placeholder={'Input Name'}
             defaultValue={name}
             readOnly={!enabled || disabled}
+            // Focus the Name of the trailing blank row so the editor is ready to type into on open/add.
+            autoFocus={!disabled && itemIndex === kvPairs.length - 1 && name === ''}
             onChange={newName => {
               // check filed names for invalid '$' for '.' sign
               const error = ensureKeyIsValid(newName, true);
