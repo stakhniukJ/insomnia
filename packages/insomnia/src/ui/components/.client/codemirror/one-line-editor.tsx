@@ -35,6 +35,9 @@ export interface OneLineEditorProps {
   onPaste?: (text: string) => void;
   onBlur?: (e: FocusEvent) => void;
   eventListeners?: EditorEventListener<keyof EditorEventMap>[];
+  autoFocus?: boolean;
+  // Called once when the editor focuses itself due to `autoFocus`. Lets callers clear a one-shot flag.
+  onAutoFocus?: () => void;
 }
 
 export interface EditorEventListener<T extends keyof EditorEventMap> {
@@ -60,6 +63,8 @@ export const OneLineEditor = forwardRef<OneLineEditorHandle, OneLineEditorProps>
       onPaste,
       onBlur,
       eventListeners,
+      autoFocus,
+      onAutoFocus,
     },
     ref,
   ) => {
@@ -255,6 +260,35 @@ export const OneLineEditor = forwardRef<OneLineEditorHandle, OneLineEditorProps>
     }, []);
     reactUse.useMount(() => {
       initEditor();
+      if (autoFocus && !readOnly) {
+        onAutoFocus?.();
+        // An enclosing React Aria ListBox (params/headers/environment grids) restores DOM focus to
+        // the row right after we focus the editor, and a single deferred focus loses that race on
+        // slower/headless machines. So we re-assert focus across a short window, re-grabbing only when
+        // focus was bounced to a non-editable element (the row) — never when the user moved to another
+        // field — until the editor holds focus or the window elapses.
+        const deadline = Date.now() + 500;
+        const ensureFocus = () => {
+          const cm = codeMirror.current;
+          if (!cm) {
+            return;
+          }
+          if (!cm.hasFocus()) {
+            const active = document.activeElement as HTMLElement | null;
+            const userMovedToAnotherField =
+              !!active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+            if (userMovedToAnotherField) {
+              return;
+            }
+            cm.focus();
+            cm.getDoc().setCursor(cm.getDoc().lineCount(), 0);
+          }
+          if (Date.now() < deadline) {
+            requestAnimationFrame(ensureFocus);
+          }
+        };
+        requestAnimationFrame(ensureFocus);
+      }
     });
     reactUse.useUnmount(() => {
       cleanUpEditor();
