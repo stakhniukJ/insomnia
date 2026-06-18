@@ -9,6 +9,7 @@ import { runVcsGraphQL } from 'insomnia-api';
 import type { BaseModel } from 'insomnia-data';
 
 import { PLAYWRIGHT_TEST } from '~/common/constants';
+import { deterministicStringify } from '~/sync/lib/deterministic-stringify';
 
 import * as crypt from '../../../account/crypt';
 import * as session from '../../../account/session';
@@ -1347,11 +1348,20 @@ export class VCS {
 
   async _getBackendProject(): Promise<BackendProject | null> {
     const projectId = this._backendProject ? this._backendProject.id : 'n/a';
-    return this._store.getItem(`/projects/${projectId}/meta.json`);
+    return this._getBackendProjectById(projectId);
   }
 
   async _getBackendProjectById(projectId: string): Promise<BackendProject | null> {
-    return this._store.getItem(`/projects/${projectId}/meta.json`);
+    let backendProject: BackendProject | null = null;
+
+    try {
+      backendProject = await this._store.getItem(`/projects/${projectId}/meta.json`);
+    } catch (err) {
+      console.warn(`[sync] Failed to get backend project ${projectId} from store`, err);
+      return null;
+    }
+
+    return backendProject;
   }
 
   async _getBackendProjectSymmetricKey() {
@@ -1378,6 +1388,18 @@ export class VCS {
   }
 
   async _storeBackendProject(project: BackendProject) {
+    let existingProject: BackendProject | null = null;
+    try {
+      existingProject = await this._getBackendProjectById(project.id);
+    } catch (err) {
+      console.warn(`[sync] Failed to get existing backend project ${project.id}, will overwrite`, err);
+    }
+
+    if (existingProject && deterministicStringify(existingProject) === deterministicStringify(project)) {
+      console.debug('[sync] No changes to backend project, skipping store');
+      return;
+    }
+
     return this._store.setItem(`/projects/${project.id}/meta.json`, project);
   }
 
