@@ -1357,7 +1357,7 @@ export class VCS {
     try {
       backendProject = await this._store.getItem(`/projects/${projectId}/meta.json`);
     } catch (err) {
-      console.warn(`[sync] Failed to get backend project ${projectId} from store`, err);
+      console.warn('[sync] Failed to get backend project %s from store', projectId, err);
       return null;
     }
 
@@ -1392,7 +1392,7 @@ export class VCS {
     try {
       existingProject = await this._getBackendProjectById(project.id);
     } catch (err) {
-      console.warn(`[sync] Failed to get existing backend project ${project.id}, will overwrite`, err);
+      console.warn('[sync] Failed to get existing backend project %s, will overwrite', project.id, err);
     }
 
     if (existingProject && deterministicStringify(existingProject) === deterministicStringify(project)) {
